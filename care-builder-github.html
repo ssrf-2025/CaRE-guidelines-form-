@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CARE Case Report Builder</title>
+<style>
+:root{
+  --bg:#faf9f7;--surface:#fff;--text:#1f2420;--muted:#6b7268;--border:#dedad3;
+  --accent:#8a3b2b;--accent-ink:#fff;color-scheme:light;
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px);}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#17191a;--surface:#20232a;--text:#eceae6;--muted:#9aa09a;--border:#363b3a;--accent:#d98864;--accent-ink:#1a1210;color-scheme:dark;}
+}
+:root[data-theme="dark"]{--bg:#17191a;--surface:#20232a;--text:#eceae6;--muted:#9aa09a;--border:#363b3a;--accent:#d98864;--accent-ink:#1a1210;color-scheme:dark;}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Georgia,'Times New Roman',serif;line-height:1.5;}
+.wrap{max-width:860px;margin:0 auto;padding:28px 18px 80px;}
+h1{font-size:1.5rem;margin:0 0 4px;}
+p.sub{color:var(--muted);margin:0 0 24px;font-family:Arial,sans-serif;font-size:.92rem;}
+.section{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin-bottom:16px;}
+.section h2{font-size:1.05rem;margin:0 0 10px;border-bottom:1px solid var(--border);padding-bottom:6px;}
+label{display:block;font-family:Arial,sans-serif;font-size:.85rem;color:var(--muted);margin:10px 0 4px;}
+textarea,input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-family:inherit;font-size:.95rem;resize:vertical;}
+textarea{min-height:56px;}
+.consent{display:flex;gap:16px;align-items:center;font-family:Arial,sans-serif;font-size:.9rem;}
+.btnrow{position:sticky;bottom:0;background:var(--bg);padding:14px 0;display:flex;gap:10px;flex-wrap:wrap;}
+button{font-family:Arial,sans-serif;font-weight:600;border:none;border-radius:8px;padding:11px 18px;cursor:pointer;font-size:.92rem;}
+.primary{background:var(--accent);color:var(--accent-ink);}
+.ghost{background:transparent;color:var(--text);border:1px solid var(--border);}
+#status{font-family:Arial,sans-serif;font-size:.85rem;color:var(--muted);align-self:center;}
+#preview{white-space:pre-wrap;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px;margin-top:10px;display:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CARE Case Report Builder</h1>
+  <p class="sub">Fill in each field from the CARE checklist (2013). Empty fields are skipped. Generate a preview, then download as a Word document.</p>
+  <div id="form"></div>
+  <div class="btnrow">
+    <button class="primary" id="genBtn">Generate manuscript</button>
+    <button class="ghost" id="dlBtn" disabled>Download as Word (.doc)</button>
+    <span id="status"></span>
+  </div>
+  <div id="preview"></div>
+</div>
+<script>
+const SECTIONS = [
+["Title & Keywords",[["title","Title","The diagnosis or intervention of primary focus, followed by \u201ccase report\u201d"],["keywords","Key words","2\u20135 key words, including \u201ccase report\u201d"]]],
+["Abstract",[["ab_intro","Introduction","What is unique about this case and what does it add?"],["ab_findings","Main findings","Main symptoms and/or important clinical findings"],["ab_interventions","Interventions & outcomes","Main diagnoses, therapeutic interventions, and outcomes"],["ab_conclusion","Conclusion","Main take-away lesson(s)"]]],
+["Introduction",[["intro","Introduction","One or two paragraphs on why this case is unique (references allowed)"]]],
+["Patient Information",[["pi_info","De-identified patient info","Age, sex, relevant demographics (de-identified)"],["pi_concerns","Primary concerns/symptoms","Primary concerns and symptoms of the patient"],["pi_history","History","Medical, family, psycho-social history incl. relevant genetics"],["pi_past","Past interventions","Relevant past interventions with outcomes"]]],
+["Clinical Findings",[["clinical","Clinical findings","Significant physical examination and important clinical findings"]]],
+["Timeline",[["timeline","Timeline","Historical and current information from this episode of care, as a timeline"]]],
+["Diagnostic Assessment",[["dx_testing","Diagnostic testing","PE, laboratory testing, imaging, surveys"],["dx_challenges","Diagnostic challenges","Access, financial, or cultural challenges"],["dx_diagnosis","Diagnosis","Diagnosis, including other diagnoses considered"],["dx_prognosis","Prognosis","e.g. staging in oncology, where applicable"]]],
+["Therapeutic Intervention",[["tx_types","Types of intervention","Pharmacologic, surgical, preventive, self-care, etc."],["tx_admin","Administration","Dosage, strength, duration"],["tx_changes","Changes (with rationale)","Changes in therapeutic intervention, with rationale"]]],
+["Follow-up and Outcomes",[["fu_outcomes","Assessed outcomes","Clinician- and patient-assessed outcomes"],["fu_tests","Follow-up tests","Important follow-up diagnostic and other test results"],["fu_adherence","Adherence & tolerability","Intervention adherence and tolerability, and how assessed"],["fu_adverse","Adverse events","Adverse and unanticipated events"]]],
+["Discussion",[["disc_strengths","Strengths & limitations","Scientific discussion of strengths AND limitations"],["disc_lit","Relevant literature","Discussion of relevant medical literature, with references"],["disc_rationale","Scientific rationale","Rationale for conclusions, incl. assessment of possible causes"],["disc_conclusion","Take-away conclusion","Primary take-away lesson(s), one paragraph, no references"]]],
+["Patient Perspective",[["perspective","Patient perspective","1\u20132 paragraphs in the patient's own words on treatment received"]]]
+];
+const form = document.getElementById('form');
+SECTIONS.forEach(([title, fields])=>{
+  const sec = document.createElement('div'); sec.className='section';
+  sec.innerHTML = `<h2>${title}</h2>` + fields.map(([id,label,hint])=>
+    `<label for="${id}">${label} \u2014 <i>${hint}</i></label><textarea id="${id}"></textarea>`).join('');
+  form.appendChild(sec);
+});
+const consentSec = document.createElement('div'); consentSec.className='section';
+consentSec.innerHTML = `<h2>Informed Consent</h2><div class="consent">
+  <label style="margin:0"><input type="radio" name="consent" value="Yes" checked> Yes</label>
+  <label style="margin:0"><input type="radio" name="consent" value="No"> No</label>
+</div>`;
+form.appendChild(consentSec);
+
+function val(id){ const el=document.getElementById(id); return el ? el.value.trim() : ""; }
+function block(label, id){ const v=val(id); return v ? `${label}\n${v}\n\n` : ""; }
+
+function buildManuscript(){
+  let m = "";
+  const t = val('title'); m += (t || "[Title] \u2014 case report") + "\n";
+  const kw = val('keywords'); if(kw) m += "Key words: " + kw + "\n";
+  m += "\n";
+  const ab = block("Introduction","ab_intro")+block("Main findings","ab_findings")+block("Interventions and outcomes","ab_interventions")+block("Conclusion","ab_conclusion");
+  if(ab) m += "ABSTRACT\n\n"+ab;
+  if(val('intro')) m += "INTRODUCTION\n\n"+val('intro')+"\n\n";
+  const pi = block("De-identified patient information","pi_info")+block("Primary concerns and symptoms","pi_concerns")+block("History","pi_history")+block("Relevant past interventions","pi_past");
+  if(pi) m += "PATIENT INFORMATION\n\n"+pi;
+  if(val('clinical')) m += "CLINICAL FINDINGS\n\n"+val('clinical')+"\n\n";
+  if(val('timeline')) m += "TIMELINE\n\n"+val('timeline')+"\n\n";
+  const dx = block("Diagnostic testing","dx_testing")+block("Diagnostic challenges","dx_challenges")+block("Diagnosis","dx_diagnosis")+block("Prognosis","dx_prognosis");
+  if(dx) m += "DIAGNOSTIC ASSESSMENT\n\n"+dx;
+  const tx = block("Types of therapeutic intervention","tx_types")+block("Administration","tx_admin")+block("Changes (with rationale)","tx_changes");
+  if(tx) m += "THERAPEUTIC INTERVENTION\n\n"+tx;
+  const fu = block("Clinician- and patient-assessed outcomes","fu_outcomes")+block("Follow-up test results","fu_tests")+block("Adherence and tolerability","fu_adherence")+block("Adverse and unanticipated events","fu_adverse");
+  if(fu) m += "FOLLOW-UP AND OUTCOMES\n\n"+fu;
+  const disc = block("Strengths and limitations","disc_strengths")+block("Relevant literature","disc_lit")+block("Scientific rationale","disc_rationale")+block("Conclusion","disc_conclusion");
+  if(disc) m += "DISCUSSION\n\n"+disc;
+  if(val('perspective')) m += "PATIENT PERSPECTIVE\n\n"+val('perspective')+"\n\n";
+  const consentEl = document.querySelector('input[name=consent]:checked');
+  m += "INFORMED CONSENT\n\nInformed consent was " + (consentEl && consentEl.value==="No" ? "NOT " : "") + "obtained from the patient for publication of this case report.\n";
+  return m.trim();
+}
+
+let lastText = "";
+document.getElementById('genBtn').onclick = ()=>{
+  lastText = buildManuscript();
+  const prev = document.getElementById('preview');
+  prev.textContent = lastText;
+  prev.style.display = 'block';
+  document.getElementById('dlBtn').disabled = false;
+  document.getElementById('status').textContent = "Preview updated.";
+};
+
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+document.getElementById('dlBtn').onclick = ()=>{
+  const status = document.getElementById('status');
+  try{
+    const bodyHtml = lastText.split(/\n{2,}/).map(p=>{
+      const lines = p.split('\n');
+      const heading = /^[A-Z][A-Z \u2019&-]+$/.test(lines[0]) && lines.length>1;
+      let out = '';
+      if(heading){ out += `<h2 style="font-family:Arial;font-size:14pt;">${escapeHtml(lines[0])}</h2>`; lines.shift(); }
+      out += lines.map(l=>`<p style="font-family:'Times New Roman';font-size:12pt;margin:0 0 8pt;">${escapeHtml(l)}</p>`).join('');
+      return out;
+    }).join('');
+    const doc = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>Case Report</title></head><body>${bodyHtml}</body></html>`;
+    const blob = new Blob([doc], {type:"application/msword"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = "case-report.doc";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+    status.textContent = "Download started.";
+  }catch(e){
+    status.textContent = "Couldn't save the file: " + (e && e.message ? e.message : "unknown error");
+  }
+};
+</script>
+</body>
+</html>
